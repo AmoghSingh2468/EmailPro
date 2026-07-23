@@ -1,0 +1,184 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+
+<div class="wrap">
+  <div class="page-head">
+    <div class="eyebrow">Account</div>
+    <h1>Settings</h1>
+    <p>Sending credentials are encrypted before they touch the database and are never shown again once saved.</p>
+  </div>
+</div>
+
+<section class="tight">
+  <div class="wrap split">
+
+    <div class="stack">
+      <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+        <div class="card">
+          <div class="card-head"><h2>How mail leaves</h2></div>
+
+          <div class="field">
+            <label for="transport">Transport</label>
+            <select id="transport" name="transport">
+              {% for t in transports %}
+              <option value="{{ t.name }}" {{ 'selected' if settings.transport == t.name }}>{{ t.label }}</option>
+              {% endfor %}
+            </select>
+            {% for t in transports %}
+            <div class="hint transport-hint" data-for="{{ t.name }}">{{ t.description }}</div>
+            {% endfor %}
+          </div>
+
+          <div class="field">
+            <label for="sender_name">Display name</label>
+            <input type="text" id="sender_name" name="sender_name" value="{{ settings.sender_name }}" placeholder="Priya at Northwind">
+            <div class="hint">Shown in the recipient's inbox before your address.</div>
+          </div>
+
+          <div class="field">
+            <label for="sender_email">Sender address</label>
+            <input type="email" id="sender_email" name="sender_email" value="{{ settings.sender_email }}" placeholder="you@yourdomain.com">
+            <div class="hint">
+              Sending from your own domain rather than a free provider is the single
+              biggest lever on inbox placement.
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="credential">App password</label>
+            <input type="password" id="credential" name="credential"
+                   placeholder="{{ 'Saved — leave blank to keep it' if settings.has_credential else 'Not set' }}">
+            {% if settings.has_credential %}<input type="hidden" name="credential_on_file" value="1">{% endif %}
+            <div class="hint">
+              For Gmail this is a 16-character App Password, not your login password.
+              Generate one under Security at myaccount.google.com with 2-Step Verification on.
+              Dry run needs nothing here.
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>Sending policy</h2></div>
+          <div class="split-even">
+            <div class="field">
+              <label for="email_delay">Pause between messages</label>
+              <input type="number" id="email_delay" name="email_delay" min="0" max="60" value="{{ settings.email_delay }}">
+              <div class="hint">Seconds. Sending too fast is itself a spam signal.</div>
+            </div>
+            <div class="field">
+              <label for="daily_cap">Daily cap</label>
+              <input type="number" id="daily_cap" name="daily_cap" min="1" max="5000" value="{{ settings.daily_cap }}">
+              <div class="hint">Gmail's free limit is around 500. The rest resumes next day.</div>
+            </div>
+          </div>
+          <div class="checkbox-row" style="margin-bottom:14px;">
+            <input type="checkbox" id="dedupe_enabled" name="dedupe_enabled" {{ 'checked' if settings.dedupe_enabled }}>
+            <label for="dedupe_enabled">De-duplicate addresses on import</label>
+          </div>
+          <div class="checkbox-row">
+            <input type="checkbox" id="verify_on_import" name="verify_on_import" {{ 'checked' if settings.verify_on_import }}>
+            <label for="verify_on_import">Grade addresses automatically after import</label>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block">Save settings</button>
+      </form>
+
+      <form method="post" action="{{ url_for('test_transport') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="btn btn-ghost btn-block">Test the connection</button>
+      </form>
+    </div>
+
+    <div class="stack">
+      <div class="card">
+        <div class="card-head">
+          <h3>Status</h3>
+          {% if settings.transport == 'console' %}
+            <span class="stamp dim">Dry run</span>
+          {% elif settings.has_credential and settings.sender_email %}
+            <span class="stamp teal">Connected</span>
+          {% else %}
+            <span class="stamp ember">Incomplete</span>
+          {% endif %}
+        </div>
+        <div class="kv-list">
+          <div class="kv-row"><span class="k">Transport</span><span class="v">{{ settings.transport }}</span></div>
+          <div class="kv-row"><span class="k">Sender</span><span class="v">{{ settings.sender_email or '—' }}</span></div>
+          <div class="kv-row"><span class="k">Credential</span><span class="v">{{ 'stored' if settings.has_credential else 'none' }}</span></div>
+          <div class="kv-row"><span class="k">Enrichment</span><span class="v">{{ 'gemini' if ai_enabled else 'heuristic' }}</span></div>
+        </div>
+        {% if not ai_enabled %}
+        <div class="notice" style="margin-top:16px;">
+          No Gemini key is set, so enrichment uses the offline heuristic and the interface
+          says so wherever a value was inferred. Everything else works unchanged.
+        </div>
+        {% endif %}
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>API keys</h3></div>
+        <p class="tiny muted" style="margin:-6px 0 16px;">
+          For scripting imports or pulling campaign stats. Send as
+          <span class="mono">Authorization: Bearer …</span>.
+        </p>
+
+        {% if new_key %}
+        <div class="notice teal" style="margin-bottom:16px;">
+          <strong>Copy this now — it is not shown again.</strong><br>
+          <span class="mono" style="word-break:break-all;">{{ new_key }}</span>
+        </div>
+        {% endif %}
+
+        {% if keys %}
+        <div class="kv-list" style="margin-bottom:16px;">
+          {% for k in keys %}
+          <div class="kv-row">
+            <span class="k">{{ k.label }}<br><span class="tiny faint">{{ k.created_at | since }}</span></span>
+            <span class="v">
+              <form method="post" action="{{ url_for('delete_key', key_id=k.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="pill">Revoke</button>
+              </form>
+            </span>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+
+        <form method="post" action="{{ url_for('create_key') }}" class="row">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="text" name="label" placeholder="Key name" style="flex:1;">
+          <button class="btn btn-ghost btn-sm">Create</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>Your data</h3></div>
+        <p class="tiny muted" style="margin:0;">
+          Contacts, campaigns and events belong to this account only.
+          <a href="{{ url_for('suppression') }}" style="color:var(--brass);">The suppression list</a>
+          is permanent by design — removing someone from it would defeat its purpose.
+        </p>
+      </div>
+    </div>
+
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function syncHints() {
+  var chosen = document.getElementById('transport').value;
+  document.querySelectorAll('.transport-hint').forEach(function (hint) {
+    hint.style.display = hint.dataset.for === chosen ? 'block' : 'none';
+  });
+}
+document.getElementById('transport').addEventListener('change', syncHints);
+syncHints();
+</script>
+{% endblock %}

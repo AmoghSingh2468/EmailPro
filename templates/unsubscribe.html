@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Unsubscribe{% endblock %}
+{% block content %}
+<div class="auth-wrap">
+  <div class="auth-card">
+    {% if done %}
+      <div class="eyebrow">Removed</div>
+      <h1>You're off the list</h1>
+      <p><span class="mono">{{ email }}</span> will not receive further messages from this sender. No further action is needed.</p>
+      <div class="stamp oxblood flat" style="margin-top:8px;">Suppressed</div>
+    {% else %}
+      <div class="eyebrow">Unsubscribe</div>
+      <h1>Stop receiving these?</h1>
+      <p>Confirm to remove <span class="mono">{{ email }}</span> from this sender's list permanently.</p>
+      <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="btn btn-primary btn-block">Unsubscribe me</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Suppression{% endblock %}
+{% block content %}
+<div class="wrap">
+  <div class="page-head">
+    <div class="eyebrow">Compliance</div>
+    <h1>Suppression list</h1>
+    <p>
+      Addresses here are excluded from every campaign permanently. Unsubscribes and hard
+      bounces land here on their own; nothing removes an address automatically.
+    </p>
+  </div>
+</div>
+
+<section class="tight">
+  <div class="wrap split">
+    <div class="card">
+      <div class="card-head"><h2>Suppressed addresses</h2><span class="label-mono">{{ rows | length }} total</span></div>
+      {% if rows %}
+      <div class="table-wrap">
+        <table class="data">
+          <thead><tr><th>Address</th><th>Reason</th><th>Added</th></tr></thead>
+          <tbody>
+            {% for r in rows %}
+            <tr><td class="email">{{ r.email }}</td><td>{{ r.reason }}</td><td class="tiny faint">{{ r.created_at | since }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="empty" style="padding:40px 24px;">
+        <h3>Nobody suppressed</h3>
+        <p>That's a good sign. Unsubscribes and hard bounces appear here automatically.</p>
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h3>Add manually</h3></div>
+      <form method="post" action="{{ url_for('suppression_add') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="field">
+          <label for="email">Email address</label>
+          <input type="email" id="email" name="email" required placeholder="someone@example.com">
+          <div class="hint">Use this when someone asks to be removed by reply or by phone.</div>
+        </div>
+        <button class="btn btn-primary btn-block">Suppress this address</button>
+      </form>
+    </div>
+  </div>
+</section>
+{% endblock %}

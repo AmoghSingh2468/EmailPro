@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Create account{% endblock %}
+{% block content %}
+<div class="auth-wrap">
+  <div class="auth-card">
+    <div class="eyebrow">New account</div>
+    <h1>Create an account</h1>
+    <p>New accounts start in dry run. Messages are written to a file until you connect a real mailbox, so you can rehearse a whole campaign safely.</p>
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="field">
+        <label for="username">Username</label>
+        <input type="text" id="username" name="username" autocomplete="username" required autofocus>
+        <div class="hint">At least 3 characters.</div>
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password" autocomplete="new-password" required>
+        <div class="hint">At least 8 characters.</div>
+      </div>
+      <div class="field">
+        <label for="confirm">Confirm password</label>
+        <input type="password" id="confirm" name="confirm" autocomplete="new-password" required>
+      </div>
+      <button type="submit" class="btn btn-primary btn-block">Create account</button>
+    </form>
+    <p class="tiny muted" style="margin:22px 0 0; text-align:center;">
+      Already have one? <a href="{{ url_for('login') }}" style="color:var(--brass);">Sign in</a>
+    </p>
+  </div>
+</div>
+{% endblock %}

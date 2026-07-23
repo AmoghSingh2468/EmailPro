@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Returns{% endblock %}
+{% block content %}
+<div class="wrap">
+  <div class="page-head">
+    <div class="eyebrow">05 / Returns</div>
+    <h1>What came back</h1>
+    <p>Engagement across every campaign on this account, and the hours your list actually reads mail.</p>
+  </div>
+</div>
+
+<section class="tight">
+  <div class="wrap">
+    <div class="grid" style="--cols:4;">
+      <div class="stat-card"><div class="num">{{ totals.campaigns }}</div><div class="label">Campaigns</div></div>
+      <div class="stat-card teal"><div class="num">{{ totals.sent }}</div><div class="label">Delivered</div></div>
+      <div class="stat-card"><div class="num">{{ totals.open_rate }}%</div><div class="label">Open rate</div></div>
+      <div class="stat-card hi"><div class="num">{{ totals.click_rate }}%</div><div class="label">Click rate</div></div>
+    </div>
+  </div>
+</section>
+
+<section class="tight">
+  <div class="wrap split">
+    <div class="card">
+      <div class="card-head">
+        <h2>Campaign comparison</h2>
+        <span class="label-mono">last 20</span>
+      </div>
+      {% if campaigns %}
+      <div class="table-wrap">
+        <table class="data">
+          <thead><tr><th>Campaign</th><th class="num">Sent</th><th class="num">Opens</th><th class="num">Clicks</th><th class="num">Bounced</th></tr></thead>
+          <tbody>
+            {% for c in campaigns %}
+            {% set s = stats_for[c.id] %}
+            <tr>
+              <td>
+                <a href="{{ url_for('campaign_detail', campaign_id=c.id) }}" style="color:var(--text);text-decoration:none;">{{ c.name or c.subject or 'Untitled' }}</a>
+                <span class="sub">{{ c.created_at | since }}</span>
+              </td>
+              <td class="num">{{ s.sent }}</td>
+              <td class="num">{{ s.open_rate }}%</td>
+              <td class="num">{{ s.click_rate }}%</td>
+              <td class="num">{{ s.failed }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="empty" style="padding:40px 24px;">
+        <h3>No returns yet</h3>
+        <p>Once a campaign goes out, opens and clicks accumulate here.</p>
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="stack">
+      <div class="card">
+        <div class="card-head">
+          <h3>When your list reads</h3>
+          <span class="label-mono">opens by hour, UTC</span>
+        </div>
+        <div class="hours">
+          {% for hour, count in hours %}
+          <div class="hour {{ 'peak' if peak and count == peak }}" title="{{ hour }}:00 — {{ count }} opens">
+            <div class="col" style="height: {{ ((count / peak * 100) if peak else 0) | round }}%"></div>
+          </div>
+          {% endfor %}
+        </div>
+        <div class="hour-axis"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>
+        <p class="tiny faint" style="margin:14px 0 0;">
+          {% if peak %}Scheduling a send an hour before the tallest bar usually lifts open rate.
+          {% else %}Not enough data yet — this fills in after a campaign or two.{% endif %}
+        </p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>Reading these numbers</h3></div>
+        <p class="tiny muted" style="margin:0;">
+          Open rate is a floor, not a count. Mail clients that block or pre-fetch images make
+          some opens invisible and others phantom. Click rate is measured server-side on
+          redirect, so it is the number to trust when the two disagree.
+        </p>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

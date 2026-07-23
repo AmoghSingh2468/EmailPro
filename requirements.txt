@@ -1,0 +1,10 @@
+Flask>=3.0
+cryptography>=42.0
+itsdangerous>=2.1
+Jinja2>=3.1
+Werkzeug>=3.0
+
+# Optional. Everything degrades gracefully without them.
+python-dotenv>=1.0          # loads .env in development
+dnspython>=2.6              # SPF/DKIM/DMARC/MX checks in the preflight
+google-generativeai>=0.5    # contact enrichment and copy suggestions

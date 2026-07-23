@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+
+<section class="hero">
+  <div class="wrap">
+    <div class="eyebrow">Dispatch manifest</div>
+    <h1>Send less mail, to <em>better addresses</em>, and know what happened.</h1>
+    <p>
+      Import a list, grade every address, learn who each contact is, inspect the draft
+      the way a spam filter would, then dispatch in the background and watch the returns.
+    </p>
+    <div class="hero-actions">
+      <a href="{{ url_for('compose') }}" class="btn btn-primary">Compose a campaign</a>
+      <a href="{{ url_for('contacts') }}" class="btn btn-ghost">Manage contacts</a>
+    </div>
+  </div>
+</section>
+
+<section class="tight">
+  <div class="wrap">
+    <div class="route">
+      {% set steps = [
+        ('01','Import'), ('02','Verify'), ('03','Enrich'),
+        ('04','Inspect'), ('05','Dispatch'), ('06','Measure')
+      ] %}
+      {% for num, label in steps %}
+      <div class="route-step">
+        <div class="line"></div>
+        <div class="dot">{{ num }}</div>
+        <div class="step-label">{{ label }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="tight">
+  <div class="wrap">
+    <div class="grid" style="--cols:4;">
+      <div class="stat-card">
+        <div class="num">{{ counts.total }}</div>
+        <div class="label">Active contacts</div>
+      </div>
+      <div class="stat-card teal">
+        <div class="num">{{ totals.sent }}</div>
+        <div class="label">Messages delivered</div>
+      </div>
+      <div class="stat-card hi">
+        <div class="num">{{ totals.open_rate }}%</div>
+        <div class="label">Open rate</div>
+      </div>
+      <div class="stat-card iris">
+        <div class="num">{{ counts.unenriched }}</div>
+        <div class="label">Awaiting enrichment</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="tight">
+  <div class="wrap split">
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Recent campaigns</h2>
+        <a href="{{ url_for('campaigns') }}" class="pill">See all</a>
+      </div>
+
+      {% if campaigns %}
+      <div class="table-wrap">
+        <table class="data">
+          <thead>
+            <tr><th>Campaign</th><th>Status</th><th class="num">Sent</th><th class="num">Opens</th><th></th></tr>
+          </thead>
+          <tbody>
+            {% for c in campaigns %}
+            <tr>
+              <td>
+                <a href="{{ url_for('campaign_detail', campaign_id=c.id) }}" style="color:var(--text);text-decoration:none;">
+                  {{ c.name or c.subject or 'Untitled' }}
+                </a>
+                <span class="sub">{{ c.created_at | since }}</span>
+              </td>
+              <td><span class="st st-{{ c.status }}">{{ c.status }}</span></td>
+              <td class="num">—</td>
+              <td class="num">—</td>
+              <td><a href="{{ url_for('campaign_detail', campaign_id=c.id) }}" class="pill">Open</a></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="empty">
+        <h3>Nothing dispatched yet</h3>
+        <p>Import a contact list, write a draft, and run the postal inspection before anything leaves the building.</p>
+        <a href="{{ url_for('contacts') }}" class="btn btn-primary">Import contacts</a>
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="stack">
+      <div class="card">
+        <div class="card-head"><h3>Sending posture</h3></div>
+        <div class="kv-list">
+          <div class="kv-row">
+            <span class="k">Transport</span>
+            <span class="v">{{ settings.transport }}</span>
+          </div>
+          <div class="kv-row">
+            <span class="k">Sent today</span>
+            <span class="v">{{ sent_today }} / {{ settings.daily_cap }}</span>
+          </div>
+          <div class="kv-row">
+            <span class="k">Pause between sends</span>
+            <span class="v">{{ settings.email_delay }}s</span>
+          </div>
+          <div class="kv-row">
+            <span class="k">Suppressed</span>
+            <span class="v">{{ totals.suppressed }}</span>
+          </div>
+        </div>
+        {% if settings.transport == 'console' %}
+        <div class="notice" style="margin-top:16px;">
+          You are in dry run. Messages are written to <span class="mono">data/outbox/</span>
+          as openable <span class="mono">.eml</span> files and nothing is sent.
+          Switch transports in <a href="{{ url_for('settings_view') }}" style="color:var(--iris);">Settings</a> when you're ready.
+        </div>
+        {% endif %}
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>List composition</h3></div>
+        <div class="funnel">
+          {% set biggest = [counts.business, counts.individual, counts.unknown, 1] | max %}
+          <div class="funnel-step">
+            <span class="name">Business</span>
+            <span class="bar-track"><span class="bar-fill bar-delivered" style="width: {{ (counts.business / biggest * 100) | round }}%"></span></span>
+            <span class="count">{{ counts.business }}</span>
+          </div>
+          <div class="funnel-step">
+            <span class="name">Individual</span>
+            <span class="bar-track"><span class="bar-fill bar-opened" style="width: {{ (counts.individual / biggest * 100) | round }}%"></span></span>
+            <span class="count">{{ counts.individual }}</span>
+          </div>
+          <div class="funnel-step">
+            <span class="name">Unclassified</span>
+            <span class="bar-track"><span class="bar-fill bar-sent" style="width: {{ (counts.unknown / biggest * 100) | round }}%"></span></span>
+            <span class="count">{{ counts.unknown }}</span>
+          </div>
+        </div>
+        {% if counts.risky %}
+        <div class="notice ember" style="margin-top:16px;">
+          {{ counts.risky }} address{{ 'es' if counts.risky != 1 }} graded D or F. These are excluded
+          from sends automatically — reviewing them protects your sender reputation.
+        </div>
+        {% endif %}
+      </div>
+    </div>
+
+  </div>
+</section>
+{% endblock %}

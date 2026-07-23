@@ -1,0 +1,30 @@
+services:
+  web:
+    build: .
+    ports:
+      - "5000:5000"
+    environment:
+      EMAILPRO_SECRET_KEY: ${EMAILPRO_SECRET_KEY:-change-me-in-production}
+      EMAILPRO_BASE_URL: ${EMAILPRO_BASE_URL:-http://127.0.0.1:5000}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    volumes:
+      - emailpro-data:/data
+    restart: unless-stopped
+
+  # The worker is a separate service so the web tier can scale without
+  # duplicating job execution. Both share the same volume.
+  worker:
+    build: .
+    command: ["python", "manage.py", "worker"]
+    environment:
+      EMAILPRO_SECRET_KEY: ${EMAILPRO_SECRET_KEY:-change-me-in-production}
+      EMAILPRO_BASE_URL: ${EMAILPRO_BASE_URL:-http://127.0.0.1:5000}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    volumes:
+      - emailpro-data:/data
+    depends_on:
+      - web
+    restart: unless-stopped
+
+volumes:
+  emailpro-data:

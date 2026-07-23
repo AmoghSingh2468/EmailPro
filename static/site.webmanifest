@@ -1,0 +1,14 @@
+{
+  "name": "EmailPro — Dispatch Manifest",
+  "short_name": "EmailPro",
+  "description": "Campaign platform with deliverability preflight, contact enrichment and background dispatch.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b1220",
+  "theme_color": "#0b1220",
+  "icons": [
+    { "src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/static/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

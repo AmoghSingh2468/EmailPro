@@ -1,0 +1,371 @@
+{% extends "base.html" %}
+{% block title %}{{ campaign.name or 'Campaign' }}{% endblock %}
+{% block content %}
+
+<div class="wrap">
+  <div class="page-head">
+    <div class="eyebrow">04 / Dispatch</div>
+    <h1>{{ campaign.name or campaign.subject or 'Untitled campaign' }}</h1>
+    <p class="row">
+      <span class="st st-{{ campaign.status }}">{{ campaign.status }}</span>
+      <span class="faint">&middot;</span>
+      <span class="muted tiny">created {{ campaign.created_at | since }}</span>
+      <span class="faint">&middot;</span>
+      <span class="muted tiny">{{ audience_size }} contacts in this audience</span>
+    </p>
+  </div>
+</div>
+
+{% if is_dry_run %}
+<div class="wrap">
+  <div class="notice">
+    Dry run is active. Dispatching writes each message to
+    <span class="mono">data/outbox/</span> and records the same events as a real send,
+    so the whole flow can be rehearsed. Change this in
+    <a href="{{ url_for('settings_view') }}" style="color:var(--iris);">Settings</a>.
+  </div>
+</div>
+{% endif %}
+
+<!-- ================= inspection ================= -->
+<section class="tight">
+  <div class="wrap">
+    <div class="card">
+      <div class="card-head">
+        <h2>Postal inspection</h2>
+        <form method="post" action="{{ url_for('run_preflight', campaign_id=campaign.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="btn btn-ghost btn-sm">{{ 'Re-run inspection' if inspection else 'Run inspection' }}</button>
+        </form>
+      </div>
+
+      {% if not inspection %}
+      <div class="empty" style="padding:36px 24px;">
+        <h3>Not inspected yet</h3>
+        <p>
+          The inspection scores this draft the way a receiving spam filter would, and checks
+          whether your sending domain publishes SPF, DKIM and DMARC records. Nothing dispatches
+          until it has run.
+        </p>
+      </div>
+
+      {% else %}
+      {% set klass = 'pass' if inspection.score >= 75 else ('caution' if inspection.score >= 40 else 'held') %}
+      <div class="inspection">
+        <div class="score-stamp {{ klass }}">
+          <span class="score">{{ inspection.score }}</span>
+          <span class="of">OF 100</span>
+          <span class="grade">{{ inspection.grade }}</span>
+        </div>
+        <div class="grow">
+          <h3 style="font-family:var(--font-display); font-size:20px; margin:0 0 8px;">{{ inspection.verdict | capitalize }}</h3>
+          <p class="muted tiny" style="margin:0 0 16px;">
+            {{ inspection.deductions | length }} issue{{ 's' if inspection.deductions | length != 1 }} found,
+            {{ inspection.positives | length }} check{{ 's' if inspection.positives | length != 1 }} passed.
+            {% if inspection.domain %}Sending domain <span class="mono">{{ inspection.domain }}</span>.{% endif %}
+          </p>
+
+          <div class="dns-grid">
+            {% for check in inspection.dns %}
+            <div class="dns-cell {{ check.state }}">
+              <div class="name">{{ check.name }}</div>
+              <div class="state">
+                {% if check.state == 'pass' %}pass{% elif check.state == 'fail' %}missing{% else %}unverified{% endif %}
+              </div>
+              <div class="detail">{{ check.detail }}</div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+
+      {% if inspection.deductions %}
+      <h3 class="label-mono" style="margin:26px 0 12px;">Deductions</h3>
+      <div class="ledger">
+        {% for item in inspection.deductions %}
+        <div class="ledger-row">
+          <span class="cost">−{{ item.weight }}</span>
+          <span class="what">{{ item.name }}</span>
+          <span class="why">{{ item.detail }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      {% if inspection.positives %}
+      <h3 class="label-mono" style="margin:26px 0 12px;">Passed</h3>
+      <div class="ledger">
+        {% for item in inspection.positives %}
+        <div class="ledger-row credit">
+          <span class="cost">ok</span>
+          <span class="what">{{ item.name }}</span>
+          <span class="why">{{ item.detail }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+<!-- ================= dispatch + preview ================= -->
+<section class="tight">
+  <div class="wrap split">
+
+    <div class="stack">
+      {% if campaign.status in ('queued', 'sending') %}
+      <div class="conveyor" id="live" data-stream="{{ url_for('campaign_stream', campaign_id=campaign.id) }}">
+        <div class="row-between">
+          <h3 style="font-family:var(--font-display); font-size:19px; margin:0;" class="pulse">Dispatching</h3>
+          <span class="mono tiny" id="live-pct">0%</span>
+        </div>
+        <div class="conveyor-track"><div class="conveyor-fill" id="live-fill"></div></div>
+        <div class="conveyor-meta">
+          <span id="live-message">Starting the run…</span>
+          <span><span id="live-sent">0</span> sent · <span id="live-failed">0</span> failed · <span id="live-queued">0</span> queued</span>
+        </div>
+      </div>
+      {% endif %}
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Results</h2>
+          {% if stats.total %}
+          <a href="{{ url_for('campaign_report', campaign_id=campaign.id) }}" class="pill">Download manifest</a>
+          {% endif %}
+        </div>
+
+        {% if stats.total %}
+        {% set top = [stats.total, 1] | max %}
+        <div class="funnel">
+          <div class="funnel-step">
+            <span class="name">Queued</span>
+            <span class="bar-track"><span class="bar-fill bar-sent" style="width: {{ (stats.total / top * 100) | round }}%"></span></span>
+            <span class="count">{{ stats.total }}</span>
+          </div>
+          <div class="funnel-step">
+            <span class="name">Delivered</span>
+            <span class="bar-track"><span class="bar-fill bar-delivered" style="width: {{ (stats.sent / top * 100) | round }}%"></span></span>
+            <span class="count">{{ stats.sent }} · {{ stats.delivery_rate }}%</span>
+          </div>
+          <div class="funnel-step">
+            <span class="name">Opened</span>
+            <span class="bar-track"><span class="bar-fill bar-opened" style="width: {{ (stats.opens / top * 100) | round }}%"></span></span>
+            <span class="count">{{ stats.opens }} · {{ stats.open_rate }}%</span>
+          </div>
+          <div class="funnel-step">
+            <span class="name">Clicked</span>
+            <span class="bar-track"><span class="bar-fill bar-clicked" style="width: {{ (stats.clicks / top * 100) | round }}%"></span></span>
+            <span class="count">{{ stats.clicks }} · {{ stats.click_rate }}%</span>
+          </div>
+          {% if stats.failed %}
+          <div class="funnel-step">
+            <span class="name">Bounced</span>
+            <span class="bar-track"><span class="bar-fill bar-bounced" style="width: {{ (stats.failed / top * 100) | round }}%"></span></span>
+            <span class="count">{{ stats.failed }}</span>
+          </div>
+          {% endif %}
+          {% if stats.unsubscribes %}
+          <div class="funnel-step">
+            <span class="name">Unsubscribed</span>
+            <span class="bar-track"><span class="bar-fill bar-unsub" style="width: {{ (stats.unsubscribes / top * 100) | round }}%"></span></span>
+            <span class="count">{{ stats.unsubscribes }}</span>
+          </div>
+          {% endif %}
+        </div>
+
+        <p class="tiny faint" style="margin:18px 0 0;">
+          Open tracking uses a pixel. Gmail caches images and Apple Mail pre-fetches them,
+          so treat opens as directional. Clicks are measured on redirect and are reliable.
+        </p>
+        {% else %}
+        <div class="empty" style="padding:36px 24px;">
+          <h3>Nothing dispatched yet</h3>
+          <p>Run the inspection, then release the campaign. Progress appears here live.</p>
+        </div>
+        {% endif %}
+      </div>
+
+      {% if variants | length > 1 %}
+      <div class="card">
+        <div class="card-head">
+          <h2>Subject line test</h2>
+          {% if campaign.ab_winner %}<span class="stamp teal">Winner picked</span>
+          {% else %}<span class="stamp ember">Deciding</span>{% endif %}
+        </div>
+        <div class="table-wrap">
+          <table class="data">
+            <thead><tr><th>Variant</th><th>Line</th><th class="num">Sent</th><th class="num">Opens</th><th class="num">Rate</th></tr></thead>
+            <tbody>
+              {% set lines = campaign.ab_variants.split('\n') %}
+              {% for v in variants %}
+              <tr>
+                <td><span class="grade b">{{ v.variant }}</span></td>
+                <td>{{ lines[loop.index0] if lines | length > loop.index0 else campaign.subject }}</td>
+                <td class="num">{{ v.sent }}</td>
+                <td class="num">{{ v.opens }}</td>
+                <td class="num">{{ v.open_rate }}%</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% if campaign.ab_winner %}
+        <p class="tiny muted" style="margin:14px 0 0;">
+          Winner: <span class="mono">{{ campaign.ab_winner }}</span> — sent to everyone remaining.
+        </p>
+        {% endif %}
+      </div>
+      {% endif %}
+
+      {% if clicks %}
+      <div class="card">
+        <div class="card-head"><h2>Links clicked</h2></div>
+        <div class="table-wrap">
+          <table class="data">
+            <thead><tr><th>Destination</th><th class="num">Clicks</th><th class="num">People</th></tr></thead>
+            <tbody>
+              {% for c in clicks %}
+              <tr><td class="email">{{ c.url }}</td><td class="num">{{ c.hits }}</td><td class="num">{{ c.people }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {% endif %}
+
+      {% if recipients %}
+      <div class="manifest">
+        <div class="manifest-head">
+          <div>
+            <h3>Recipient manifest</h3>
+            <p>{{ recipients | length }} shown</p>
+          </div>
+        </div>
+        <div class="manifest-body">
+          {% for r in recipients %}
+          <div class="manifest-row {{ 'fail' if r.status == 'failed' }}">
+            <span class="mark">{{ '✓' if r.status == 'sent' else ('✕' if r.status == 'failed' else '·') }}</span>
+            <span>{{ r.email }}</span>
+            {% if r.error %}<span class="err">{{ r.error }}</span>{% endif %}
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="stack">
+      <div class="card">
+        <div class="card-head"><h3>Release</h3></div>
+        {% if campaign.status in ('draft', 'failed') %}
+        <form method="post" action="{{ url_for('send_campaign', campaign_id=campaign.id) }}" data-single-submit>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          {% if inspection and inspection.blocking %}
+          <div class="notice ember" style="margin-bottom:16px;">
+            This draft scored {{ inspection.score }}/100. Sending it will hurt your domain's
+            reputation for every future campaign.
+          </div>
+          <div class="checkbox-row" style="margin-bottom:16px;">
+            <input type="checkbox" id="override" name="override" value="1">
+            <label for="override">Send anyway</label>
+          </div>
+          {% endif %}
+          <button class="btn btn-primary btn-block" {{ 'disabled' if not inspection }}>
+            Dispatch to {{ audience_size }} contacts
+          </button>
+          {% if not inspection %}
+          <p class="tiny faint" style="margin:12px 0 0;">Run the inspection first.</p>
+          {% endif %}
+        </form>
+        {% elif campaign.status in ('paused', 'throttled') %}
+        <div class="notice ember" style="margin-bottom:16px;">
+          {% if campaign.status == 'paused' %}
+          Paused automatically — the failure rate passed the safety threshold mid-run.
+          {% else %}
+          Held at the daily cap. The rest resumes on its own.
+          {% endif %}
+        </div>
+        <form method="post" action="{{ url_for('resume_campaign', campaign_id=campaign.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="btn btn-primary btn-block">Resume the run</button>
+        </form>
+        {% elif campaign.status == 'ab_waiting' %}
+        <div class="notice">
+          Test batch delivered. The winning subject line goes to the rest of the list after
+          {{ campaign.ab_wait_minutes }} minutes.
+        </div>
+        {% else %}
+        <div class="kv-list">
+          <div class="kv-row"><span class="k">Status</span><span class="v">{{ campaign.status }}</span></div>
+          <div class="kv-row"><span class="k">Started</span><span class="v">{{ campaign.started_at | since }}</span></div>
+          <div class="kv-row"><span class="k">Finished</span><span class="v">{{ campaign.finished_at | since }}</span></div>
+          <div class="kv-row"><span class="k">Transport</span><span class="v">{{ transport_label }}</span></div>
+        </div>
+        {% endif %}
+        {% if job and job.message %}
+        <p class="tiny faint" style="margin:14px 0 0;">{{ job.message }}</p>
+        {% endif %}
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Recipient's view</h3>
+          <span class="label-mono">rendered</span>
+        </div>
+        <p class="tiny faint" style="margin:-6px 0 16px;">
+          Merge tags filled from a real contact on your list.
+        </p>
+        <div class="paper-frame">
+          <div class="from-line">From: {{ settings.sender_name or settings.sender_email or 'dry-run@localhost' }}</div>
+          <h2 class="subject-line">{{ preview_subject or campaign.subject }}</h2>
+          <div class="body-text">{{ preview_html }}</div>
+          <hr class="divider-paper">
+          <p class="footer-note">
+            You received this because you are on our contact list. <a href="#">Unsubscribe</a>.
+          </p>
+        </div>
+      </div>
+
+      {% if campaign.followup_days %}
+      <div class="card">
+        <div class="card-head"><h3>Scheduled follow-up</h3></div>
+        <p class="tiny muted" style="margin:0;">
+          {{ campaign.followup_days }} days after this campaign finishes, everyone who did not
+          open it receives
+          <span class="mono">{{ campaign.followup_subject or 'Re: ' ~ campaign.subject }}</span>.
+          {% if campaign.followup_done %}<br><br>Already sent.{% endif %}
+        </p>
+      </div>
+      {% endif %}
+    </div>
+
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+var live = document.getElementById('live');
+if (live && window.EventSource) {
+  var source = new EventSource(live.dataset.stream);
+  source.onmessage = function (event) {
+    var data = JSON.parse(event.data);
+    document.getElementById('live-fill').style.width = data.pct + '%';
+    document.getElementById('live-pct').textContent = data.pct + '%';
+    document.getElementById('live-message').textContent = data.message || 'Working…';
+    document.getElementById('live-sent').textContent = data.sent;
+    document.getElementById('live-failed').textContent = data.failed;
+    document.getElementById('live-queued').textContent = data.queued;
+    if (data.state === 'paused') {
+      document.getElementById('live-fill').classList.add('paused');
+    }
+  };
+  source.addEventListener('end', function () {
+    source.close();
+    setTimeout(function () { window.location.reload(); }, 900);
+  });
+}
+</script>
+{% endblock %}

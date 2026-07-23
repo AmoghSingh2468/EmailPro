@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Dispatch{% endblock %}
+{% block content %}
+<div class="wrap">
+  <div class="page-head">
+    <div class="eyebrow">04 / Dispatch</div>
+    <h1>Campaigns</h1>
+    <p>Every run, its inspection score, and what it earned.</p>
+  </div>
+</div>
+
+<section class="tight">
+  <div class="wrap">
+    {% if rows %}
+    <div class="table-wrap">
+      <table class="data">
+        <thead>
+          <tr><th>Campaign</th><th>Audience</th><th>Inspection</th><th>Status</th><th>Created</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for c in rows %}
+          <tr>
+            <td>
+              <a href="{{ url_for('campaign_detail', campaign_id=c.id) }}" style="color:var(--text);text-decoration:none;">
+                {{ c.name or c.subject or 'Untitled' }}
+              </a>
+              <span class="sub">{{ c.subject }}</span>
+            </td>
+            <td>{{ c.audience }}</td>
+            <td>
+              {% if c.preflight_score %}
+                <span class="grade {{ 'a' if c.preflight_score >= 90 else ('b' if c.preflight_score >= 75 else ('c' if c.preflight_score >= 60 else ('d' if c.preflight_score >= 40 else 'f'))) }}">{{ c.preflight_score }}</span>
+              {% else %}<span class="faint">not run</span>{% endif %}
+            </td>
+            <td><span class="st st-{{ c.status }}">{{ c.status }}</span></td>
+            <td class="tiny faint">{{ c.created_at | since }}</td>
+            <td><a href="{{ url_for('campaign_detail', campaign_id=c.id) }}" class="pill">Open</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty">
+      <h3>No campaigns yet</h3>
+      <p>A campaign starts as a draft, passes an inspection, then dispatches in the background.</p>
+      <a href="{{ url_for('compose') }}" class="btn btn-primary">Write the first one</a>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,237 @@
+{% extends "base.html" %}
+{% block title %}Compose{% endblock %}
+{% block content %}
+
+<div class="wrap">
+  <div class="page-head">
+    <div class="eyebrow">03 / Compose</div>
+    <h1>Write the draft</h1>
+    <p>
+      Merge tags are rendered per recipient in a sandbox, so a body can reference a
+      contact's name or company without ever running as code.
+    </p>
+  </div>
+</div>
+
+<section class="tight">
+  <div class="wrap">
+    <form method="post" enctype="multipart/form-data" id="compose-form" data-single-submit>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="split">
+
+        <div class="stack">
+          <div class="card">
+            <div class="card-head"><h2>Message</h2></div>
+
+            <div class="field">
+              <label for="name">Internal name</label>
+              <input type="text" id="name" name="name" placeholder="Q3 outreach — logistics">
+              <div class="hint">Only you see this. Left blank, the subject line is used.</div>
+            </div>
+
+            <div class="field">
+              <label for="subject">Subject line</label>
+              <input type="text" id="subject" name="subject" required maxlength="200"
+                     placeholder="A shorter route for your dispatch runs">
+              <div class="hint">Under 60 characters displays in full on mobile.</div>
+            </div>
+
+            <div class="field">
+              <label for="body">Body</label>
+              <textarea id="body" name="body" rows="16" required>{{ default_body }}</textarea>
+              <div class="row" style="margin-top:10px;">
+                <span class="label-mono">Insert tag</span>
+                {% for tag, description in tags %}
+                <button type="button" class="tag-btn" data-tag="{{ tag }}" title="{{ description }}">{{ '{{ ' ~ tag ~ ' }}' }}</button>
+                {% endfor %}
+              </div>
+              <div class="hint">
+                Write <span class="mono">{{ '{{ first_name or \'there\' }}' }}</span> to supply a
+                fallback when a name is missing.
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="attachment">Attachment</label>
+              <input type="file" id="attachment" name="attachment">
+              <div class="hint">Optional. Filenames are sanitised before they touch disk.</div>
+            </div>
+          </div>
+
+          <div class="ai-panel">
+            <div class="ai-head">
+              <span class="ai-chip">Machine-written</span>
+              <span class="tiny muted">
+                {% if copy_available %}Suggestions come from Gemini and are yours to edit.
+                {% else %}No API key set — suggestions fall back to deterministic templates.{% endif %}
+              </span>
+            </div>
+            <div class="row">
+              <button type="button" class="btn btn-ghost btn-sm" id="suggest-btn">Suggest subject lines</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-tailor="business">Rewrite for business</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-tailor="individual">Rewrite for individuals</button>
+              <button type="button" class="btn btn-ghost btn-sm hidden" id="undo-tailor">Undo rewrite</button>
+            </div>
+            <div id="suggestions" class="stack" style="margin-top:16px;"></div>
+          </div>
+        </div>
+
+        <div class="stack">
+          <div class="card">
+            <div class="card-head"><h3>Audience</h3></div>
+            <div class="field">
+              <label for="audience">Send to</label>
+              <select id="audience" name="audience">
+                <option value="all">Everyone — {{ counts.total }} contacts</option>
+                <option value="business">Business only — {{ counts.business }}</option>
+                <option value="individual">Individuals only — {{ counts.individual }}</option>
+              </select>
+              <div class="hint">Suppressed addresses and D/F grades are removed automatically.</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>Subject line test</h3>
+              <span class="label-mono">optional</span>
+            </div>
+            <div class="checkbox-row" style="margin-bottom:16px;">
+              <input type="checkbox" id="ab_enabled" name="ab_enabled">
+              <label for="ab_enabled">Test alternative subject lines</label>
+            </div>
+            <div class="field">
+              <label for="ab_variants">Variants, one per line</label>
+              <textarea id="ab_variants" name="ab_variants" rows="4" style="min-height:96px;"
+                        placeholder="A shorter route for your dispatch runs&#10;Cutting a step out of your send process"></textarea>
+              <div class="hint">Variant A is the first line, B the second, and so on.</div>
+            </div>
+            <div class="split-even">
+              <div class="field">
+                <label for="ab_fraction">Test group</label>
+                <select id="ab_fraction" name="ab_fraction">
+                  <option value="0.2">20% of the list</option>
+                  <option value="0.3" selected>30% of the list</option>
+                  <option value="0.5">50% of the list</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="ab_wait_minutes">Decide after</label>
+                <select id="ab_wait_minutes" name="ab_wait_minutes">
+                  <option value="30">30 minutes</option>
+                  <option value="60" selected>1 hour</option>
+                  <option value="240">4 hours</option>
+                  <option value="1440">24 hours</option>
+                </select>
+              </div>
+            </div>
+            <p class="tiny faint" style="margin:0;">
+              The winner by open rate is sent to everyone remaining, automatically.
+            </p>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>Follow-up</h3>
+              <span class="label-mono">optional</span>
+            </div>
+            <div class="split-even">
+              <div class="field">
+                <label for="followup_days">Re-send after</label>
+                <select id="followup_days" name="followup_days">
+                  <option value="0" selected>Don't follow up</option>
+                  <option value="2">2 days</option>
+                  <option value="3">3 days</option>
+                  <option value="7">7 days</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="followup_subject">New subject</label>
+                <input type="text" id="followup_subject" name="followup_subject" placeholder="Re: original subject">
+              </div>
+            </div>
+            <p class="tiny faint" style="margin:0;">Goes only to contacts who never opened the first message.</p>
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-block">Save draft and inspect</button>
+        </div>
+
+      </div>
+    </form>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.querySelectorAll('.tag-btn').forEach(function (button) {
+  button.addEventListener('click', function () {
+    var area = document.getElementById('body');
+    var tag = '{{ "{{ " }}' + button.dataset.tag + '{{ " }}" }}';
+    var start = area.selectionStart;
+    area.value = area.value.slice(0, start) + tag + area.value.slice(area.selectionEnd);
+    area.focus();
+    area.selectionStart = area.selectionEnd = start + tag.length;
+  });
+});
+
+var previousBody = null;
+
+document.getElementById('suggest-btn').addEventListener('click', async function () {
+  var target = document.getElementById('suggestions');
+  target.innerHTML = '<p class="tiny muted">Drafting alternatives…</p>';
+  var data = await postJSON('{{ url_for("suggest_subjects") }}', {
+    subject: document.getElementById('subject').value,
+    body: document.getElementById('body').value
+  });
+  if (!data) { target.innerHTML = '<p class="tiny muted">Could not reach the model.</p>'; return; }
+
+  target.innerHTML = '';
+  data.variants.forEach(function (line, index) {
+    var row = document.createElement('div');
+    row.className = 'variant-option';
+    row.innerHTML = '<span class="letter">' + String.fromCharCode(65 + index) + '</span>' +
+                    '<span class="grow">' + escapeHTML(line) + '</span>';
+    row.addEventListener('click', function () {
+      document.getElementById('subject').value = line;
+    });
+    target.appendChild(row);
+  });
+
+  var actions = document.createElement('div');
+  actions.className = 'row';
+  actions.innerHTML = '<button type="button" class="btn btn-ghost btn-sm" id="use-all">Use all three as an A/B test</button>' +
+                      '<span class="tiny faint">' + (data.source === 'gemini' ? 'Written by Gemini' : 'Template fallback') + '</span>';
+  target.appendChild(actions);
+
+  document.getElementById('use-all').addEventListener('click', function () {
+    document.getElementById('ab_variants').value = data.variants.join('\n');
+    document.getElementById('ab_enabled').checked = true;
+    document.getElementById('subject').value = data.variants[0];
+  });
+});
+
+document.querySelectorAll('[data-tailor]').forEach(function (button) {
+  button.addEventListener('click', async function () {
+    var area = document.getElementById('body');
+    var original = area.value;
+    button.disabled = true;
+    var data = await postJSON('{{ url_for("tailor_body") }}', {
+      body: original,
+      subject: document.getElementById('subject').value,
+      segment: button.dataset.tailor
+    });
+    button.disabled = false;
+    if (!data) return;
+    previousBody = original;
+    area.value = data.body;
+    document.getElementById('undo-tailor').classList.remove('hidden');
+  });
+});
+
+document.getElementById('undo-tailor').addEventListener('click', function () {
+  if (previousBody === null) return;
+  document.getElementById('body').value = previousBody;
+  this.classList.add('hidden');
+});
+</script>
+{% endblock %}
